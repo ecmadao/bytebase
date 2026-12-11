@@ -69,6 +69,7 @@ export function ApprovalRuleDraftButton({
       : undefined;
   const draft = context && getApprovalRuleDraft(draftId, context);
   const source = context && getApprovalRuleDraftSource(draftId, context);
+  const healthCheck = completed ? undefined : draft?.healthCheck;
   const label =
     completed === "opened"
       ? t("agent.approval-rule-draft.opened")
@@ -182,6 +183,77 @@ export function ApprovalRuleDraftButton({
               description={t("agent.approval-rule-draft.no-approval-warning")}
             />
           )}
+          {healthCheck && healthCheck.warnings.length > 0 && (
+            <Alert
+              variant="warning"
+              title={t("agent.approval-rule-draft.health-warning-title")}
+              description={
+                <ul className="flex list-disc flex-col gap-1 pl-4">
+                  {healthCheck.warnings.map((warning) => (
+                    <li
+                      key={`${warning.kind}:${warning.rulePosition}`}
+                      className="wrap-anywhere"
+                    >
+                      {warning.kind === "empty_condition"
+                        ? t(
+                            "agent.approval-rule-draft.health-empty-condition",
+                            {
+                              rulePosition: warning.rulePosition,
+                              ruleTitle: warning.ruleTitle,
+                            }
+                          )
+                        : warning.kind === "shadowed_by_catch_all"
+                          ? t(
+                              "agent.approval-rule-draft.health-shadowed-by-catch-all",
+                              {
+                                rulePosition: warning.rulePosition,
+                                ruleTitle: warning.ruleTitle,
+                                earlierRulePosition:
+                                  warning.earlierRulePosition,
+                                earlierRuleTitle: warning.earlierRuleTitle,
+                              }
+                            )
+                          : t(
+                              "agent.approval-rule-draft.health-duplicate-condition",
+                              {
+                                rulePosition: warning.rulePosition,
+                                ruleTitle: warning.ruleTitle,
+                                earlierRulePosition:
+                                  warning.earlierRulePosition,
+                                earlierRuleTitle: warning.earlierRuleTitle,
+                              }
+                            )}
+                    </li>
+                  ))}
+                </ul>
+              }
+            />
+          )}
+          {healthCheck &&
+            (healthCheck.partial || !healthCheck.candidateChecked) && (
+              <Alert
+                variant="warning"
+                appearance="caption"
+                description={
+                  <div className="flex min-w-0 flex-col gap-1 wrap-anywhere">
+                    {healthCheck.partial && (
+                      <p>
+                        {t("agent.approval-rule-draft.health-partial", {
+                          checkedRules: healthCheck.checkedRules,
+                        })}
+                      </p>
+                    )}
+                    {!healthCheck.candidateChecked && (
+                      <p>
+                        {t(
+                          "agent.approval-rule-draft.health-candidate-not-checked"
+                        )}
+                      </p>
+                    )}
+                  </div>
+                }
+              />
+            )}
           <p className="text-xs text-control-light">
             {draft.ruleIndex === undefined
               ? t("agent.approval-rule-draft.append-warning")

@@ -20,7 +20,11 @@ const mocks = vi.hoisted(() => ({
   recordHandoff: vi.fn(), minimize: vi.fn(), updateSetting: vi.fn(),
   failures: {} as Record<string, Record<string, "blocked" | "retryable">>,
 }));
-vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string, values?: Record<string, unknown>) =>
+  key.startsWith("agent.approval-rule-draft.health-") && values
+    ? `${key} ${Object.entries(values).map(([name, value]) => `${name}=${value}`).join(" ")}`
+    : key,
+}) }));
 vi.mock("@/components/CustomApproval/utils", () => ({ approvalSourceText: () => "Database change" }));
 vi.mock("@/utils", () => ({ displayRoleTitle: (role: string) => role === "roles/workspaceDBA" ? "DBA" : "Project owner" }));
 vi.mock("@/stores/app", () => {
@@ -153,6 +157,114 @@ describe("ApprovalRuleDraftButton", () => {
     expect(actions).toHaveClass("justify-start");
     expect(actions?.parentElement?.lastElementChild).toBe(actions);
     expect(container.querySelector("ol")).toBeNull();
+  });
+  test.each(["clean", "preexisting empty condition"])("does not invent warnings for a %s draft with no new findings", (scenario) => {
+    mocks.getDraft.mockReturnValue({
+      ...draft,
+      condition: scenario === "clean" ? draft.condition : "",
+      healthCheck: { warnings: [], checkedRules: 2, partial: false, candidateChecked: true },
+    });
+    const { container } = renderButton();
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+    expect(container.textContent).not.toContain("agent.approval-rule-draft.health-");
+    expect(container.textContent).toContain("agent.approval-rule-draft.append-warning");
+    expect(mocks.updateSetting).not.toHaveBeenCalled();
+  });
+  test.each([
+    { kind: "empty_condition", key: "health-empty-condition", rulePosition: 2, ruleTitle: "Draft rule" },
+    { kind: "duplicate_condition", key: "health-duplicate-condition", rulePosition: 2, ruleTitle: "Draft rule", earlierRulePosition: 1, earlierRuleTitle: "Existing review" },
+    { kind: "shadowed_by_catch_all", key: "health-shadowed-by-catch-all", rulePosition: 2, ruleTitle: "Draft rule", earlierRulePosition: 1, earlierRuleTitle: "Existing review" },
+    { kind: "shadowed_by_catch_all", key: "health-shadowed-by-catch-all", rulePosition: 3, ruleTitle: "Downstream review", earlierRulePosition: 1, earlierRuleTitle: "Edited draft rule", ruleIndex: 0 },
+  ])("shows a new $kind warning for rule $rulePosition before Apply without writing settings", ({ key, ruleIndex, ...warning }) => {
+    mocks.getDraft.mockReturnValue({
+      ...draft,
+      ruleIndex,
+      healthCheck: { warnings: [warning], checkedRules: 3, partial: false, candidateChecked: true },
+    });
+    mocks.getSource.mockReturnValue(source);
+    const { container, button } = renderButton();
+    const alert = container.querySelector('[role="alert"]')!;
+    expect(alert).not.toBeNull();
+    expect(alert).toHaveClass("border-warning/40", "bg-warning/10");
+    expect(alert.querySelector("h5")).toHaveTextContent("agent.approval-rule-draft.health-warning-title");
+    const item = alert.querySelector("li")!;
+    expect(item).toHaveTextContent(`agent.approval-rule-draft.${key}`);
+    expect(item).toHaveTextContent(`rulePosition=${warning.rulePosition}`);
+    expect(item).toHaveTextContent(`ruleTitle=${warning.ruleTitle}`);
+    if (warning.earlierRulePosition !== undefined) {
+      expect(item).toHaveTextContent(`earlierRulePosition=${warning.earlierRulePosition}`);
+      expect(item).toHaveTextContent(`earlierRuleTitle=${warning.earlierRuleTitle}`);
+    }
+    expect(alert.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(button.textContent).toBe("agent.approval-rule-draft.apply");
+    expect(button.disabled).toBe(false);
+    expect(container.querySelectorAll("button")).toHaveLength(1);
+    expect(container.textContent).toContain(`agent.approval-rule-draft.${ruleIndex === undefined ? "append-warning" : "edit-note"}`);
+    expect(mocks.revalidate).not.toHaveBeenCalled();
+    expect(mocks.open).not.toHaveBeenCalled();
+    expect(mocks.apply).not.toHaveBeenCalled();
+    expect(mocks.updateSetting).not.toHaveBeenCalled();
+  });
+  test("escapes warning titles and allows long unbroken titles to wrap", () => {
+    const title = `<img src=x onerror=alert(1)>${"x".repeat(100)}`;
+    mocks.getDraft.mockReturnValue({
+      ...draft,
+      healthCheck: { warnings: [{ kind: "duplicate_condition", rulePosition: 2, ruleTitle: title, earlierRulePosition: 1, earlierRuleTitle: "<b>Earlier rule</b>" }], checkedRules: 2, partial: false, candidateChecked: true },
+    });
+    const { container } = renderButton();
+    const item = container.querySelector('[role="alert"] li')!;
+    expect(item).toHaveTextContent(title);
+    expect(item).toHaveTextContent("<b>Earlier rule</b>");
+    expect(item).toHaveClass("wrap-anywhere");
+    expect(item.querySelector("img, b")).toBeNull();
+  });
+  test.each([true, false])("discloses partial coverage when candidateChecked is %s without claiming a clean result", (candidateChecked) => {
+    mocks.getDraft.mockReturnValue({
+      ...draft,
+      healthCheck: { warnings: [], checkedRules: 50, partial: true, candidateChecked },
+    });
+    const { container, button } = renderButton();
+    const notice = container.querySelector('[role="alert"]')!;
+    expect(notice).not.toBeNull();
+    expect(notice).toHaveClass("border-0", "text-xs");
+    expect(notice).toHaveTextContent("agent.approval-rule-draft.health-partial checkedRules=50");
+    expect(notice.textContent?.includes("agent.approval-rule-draft.health-candidate-not-checked")).toBe(!candidateChecked);
+    expect(container.textContent).not.toMatch(/no (?:issues|warnings)|all (?:rules|checks)/i);
+    expect(notice.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(container.textContent).toContain("agent.approval-rule-draft.append-warning");
+    expect(button.disabled).toBe(false);
+    expect(mocks.updateSetting).not.toHaveBeenCalled();
+  });
+  test("retains the no-approval warning and edit note alongside new health findings", () => {
+    mocks.getDraft.mockReturnValue({
+      ...draft,
+      ruleIndex: 0,
+      roles: [],
+      noApprovalRequired: true,
+      healthCheck: { warnings: [{ kind: "shadowed_by_catch_all", rulePosition: 3, ruleTitle: "Downstream review", earlierRulePosition: 1, earlierRuleTitle: "Edited rule" }], checkedRules: 3, partial: false, candidateChecked: true },
+    });
+    const { container } = renderButton();
+    expect(container.querySelectorAll('[role="alert"]')).toHaveLength(2);
+    expect(container.textContent).toContain("agent.approval-rule-draft.no-approval-title");
+    expect(container.textContent).toContain("agent.approval-rule-draft.no-approval-warning");
+    expect(container.textContent).toContain("agent.approval-rule-draft.health-shadowed-by-catch-all");
+    expect(container.textContent).toContain("agent.approval-rule-draft.edit-note");
+    expect(container.textContent).toContain("agent.approval-rule-draft.unsaved-edit");
+  });
+  test.each(["opened", "applied", "expired"] as const)("does not show stale health findings for an %s draft", (state) => {
+    mocks.getDraft.mockReturnValue({
+      ...draft,
+      healthCheck: { warnings: [{ kind: "empty_condition", rulePosition: 2, ruleTitle: "Old draft rule" }], checkedRules: 50, partial: true, candidateChecked: false },
+    });
+    const { container, button, rerender } = renderButton();
+    expect(container.textContent).toContain("agent.approval-rule-draft.health-empty-condition");
+    if (state === "expired") mocks.getDraft.mockReturnValue(undefined);
+    else mocks.handoff = { draftId: "draft-1", outcome: state };
+    rerender("draft-1");
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+    expect(container.textContent).not.toContain("agent.approval-rule-draft.health-");
+    expect(button.disabled).toBe(true);
+    expect(mocks.updateSetting).not.toHaveBeenCalled();
   });
   test("explains in-place refinement and applies to the existing editor without saving", async () => {
     const editDraft = { ...draft, ruleIndex: 1 };
