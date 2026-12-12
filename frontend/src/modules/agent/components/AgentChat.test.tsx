@@ -5144,6 +5144,28 @@ describe("AgentChat", () => {
   });
 
   test.each([
+    { fence: "sql", code: "SELECT eval_label\nFROM eval_records\nWHERE id = 7;", prefix: "" },
+    { fence: "json", code: '{ "status": "ready" }', prefix: "" },
+    { fence: "sql", code: "SELECT 1;", prefix: "Review this statement:\n\n" },
+  ])("lets fenced $fence replies use the available answer width", ({ fence, code, prefix }) => {
+    useAgentStore.getState().addMessage({
+      role: "assistant",
+      content: `${prefix}\`\`\`${fence}\n${code}\n\`\`\``,
+    });
+    const view = renderIntoContainer(<AgentChat />);
+    view.render();
+    try {
+      const answer = view.container.querySelector("[data-agent-answer]")!;
+      expect(answer).toHaveClass("has-[pre]:w-full", "min-w-0", "max-w-full");
+      const pre = answer.querySelector("pre");
+      expect(pre?.textContent).toBe(`${code}\n`);
+      expect(pre).toHaveClass("overflow-x-auto", "whitespace-pre");
+    } finally {
+      view.unmount();
+    }
+  });
+
+  test.each([
     {
       name: "multiline JSON",
       content: JSON.stringify({

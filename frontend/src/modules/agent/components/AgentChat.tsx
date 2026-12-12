@@ -1750,7 +1750,7 @@ export function AgentChat({
                     </div>
                   ) : msg.content ? (
                     <div
-                      className="w-fit min-w-0 max-w-full rounded-sm bg-control-bg px-3 py-2 text-sm wrap-anywhere"
+                      className="w-fit min-w-0 max-w-full rounded-sm bg-control-bg px-3 py-2 text-sm wrap-anywhere has-[pre]:w-full"
                       data-agent-answer
                     >
                       <AgentMarkdownSqlContext.Provider
