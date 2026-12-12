@@ -26,7 +26,10 @@ import {
   IssueSchema,
 } from "@/types/proto-es/v1/issue_service_pb";
 import { PolicySchema } from "@/types/proto-es/v1/org_policy_service_pb";
-import { WorkspaceApprovalSetting_Rule_Source as ApprovalSource } from "@/types/proto-es/v1/setting_service_pb";
+import {
+  AlgorithmSchema,
+  WorkspaceApprovalSetting_Rule_Source as ApprovalSource,
+} from "@/types/proto-es/v1/setting_service_pb";
 import {
   PlanType,
   SubscriptionSchema,
@@ -688,7 +691,8 @@ vi.mock("./instanceOverview", () => ({
   createInstanceOverviewTool: instanceOverviewApi.create,
   resolveInstanceNameFromPagePath: instanceOverviewApi.resolveName,
 }));
-vi.mock("./maskingOverview", () => ({
+vi.mock("./maskingOverview", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./maskingOverview")>()),
   createMaskingOverviewTool: maskingOverviewApi.create,
 }));
 vi.mock("./domAction", () => ({
@@ -1132,6 +1136,58 @@ describe("approval configuration explanations", () => {
       additionalProperties: false,
     });
     expect(reviewers.parametersSchema.properties).not.toHaveProperty("project");
+  });
+
+  test("advertises static health checks through the existing read-only overview", () => {
+    const overview = getToolDefinitions({ runMode: "read-only" }).find(
+      (tool) => tool.name === "get_approval_overview"
+    )!;
+    expect(overview.description).toContain("configuration health");
+    expect(overview.description).toContain("exact duplicate conditions");
+    expect(overview.description).toContain("same request type");
+    expect(overview.description).toContain("bb.settings.get");
+    expect(overview.description).toContain("No Project selection");
+  });
+
+  test("reads configuration health without write or reviewer permissions or Project intake", async () => {
+    const hasWorkspacePermission =
+      useAppStore.getState().hasWorkspacePermission;
+    const health = JSON.stringify({
+      policy: {
+        status: "available",
+        healthCheck: { checkedRules: 0, partial: false, findings: [] },
+      },
+    });
+    vi.mocked(createApprovalOverviewTool).mockReturnValueOnce(
+      vi.fn(async () => health)
+    );
+    useAppStore.setState({
+      hasWorkspacePermission: (permission) => permission === "bb.settings.get",
+    });
+    try {
+      const execute = createToolExecutor({} as AppRouterInstance, {
+        context: approvalScope.workspaceName,
+        workspaceName: approvalScope.workspaceName,
+        userName: "users/member@example.com",
+        chatId: "approval-health",
+        approvalScope,
+        runMode: "read-only",
+      });
+      expect(
+        await execute("get_approval_overview", {}, "health")
+      ).toMatchObject({
+        result: health,
+      });
+      expect(createApprovalOverviewTool).toHaveBeenLastCalledWith({
+        projectName: undefined,
+        isCurrent: expect.any(Function),
+      });
+      expect(approvalDraftApi.snapshot).not.toHaveBeenCalled();
+      expect(approvalDraftApi.prepare).not.toHaveBeenCalled();
+      expect(projectApi.getProject).not.toHaveBeenCalled();
+    } finally {
+      useAppStore.setState({ hasWorkspacePermission });
+    }
   });
 
   test("reviewer guidance accepts verified typed Projects without allowing tool-level retargeting", () => {
@@ -3075,6 +3131,46 @@ describe("done tool", () => {
       });
       expect(JSON.parse(prepared.result)).not.toHaveProperty("draftId");
     }
+  });
+
+  test("never returns an unsaved editor's MD5 salt to the model", async () => {
+    const snapshot = {
+      sessionId: "editor-md5",
+      revision: "3",
+      mode: "edit" as const,
+      title: "Hash email",
+      condition: 'resource.column_name == "email"',
+      algorithm: create(AlgorithmSchema, {
+        mask: { case: "md5Mask", value: { salt: "plaintext-salt" } },
+      }),
+    };
+    maskingDraftApi.snapshot.mockResolvedValueOnce(snapshot);
+    const executor = createToolExecutor({} as AppRouterInstance, {
+      chatId: "chat-1",
+      userName: "users/1",
+      workspaceName: "workspaces/test",
+    });
+
+    const result = await executor("get_masking_rule_draft", {}, "read-md5");
+    expect(result.kind).toBe("tool_result");
+    if (result.kind === "tool_result") {
+      expect(result.result).not.toContain("plaintext-salt");
+      expect(JSON.parse(result.result).draft).toEqual({
+        sessionId: "editor-md5",
+        revision: "3",
+        mode: "edit",
+        title: "Hash email",
+        condition: 'resource.column_name == "email"',
+        algorithm: { kind: "md5-mask", saltConfigured: true },
+      });
+    }
+
+    await executor("prepare_masking_rule_draft", {}, "prepare-md5");
+    expect(maskingDraftApi.prepare).toHaveBeenLastCalledWith(
+      {},
+      expect.anything(),
+      { requireSourceMatch: true, source: snapshot }
+    );
   });
 
   test("anchors a refinement to the unsaved snapshot actually read by this run", async () => {

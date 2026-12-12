@@ -6,11 +6,11 @@ import (
 	"crypto/tls"
 	"maps"
 	"strings"
-	"time"
 
 	bigquerydriver "github.com/bytebase/omni/bigquery/driver"
 	databricksdriver "github.com/bytebase/omni/databricks/driver"
 	odriver "github.com/bytebase/omni/driver"
+	hivedriver "github.com/bytebase/omni/hive/driver"
 	mongodriver "github.com/bytebase/omni/mongo/driver"
 	mssqldriver "github.com/bytebase/omni/mssql/driver"
 	oracledriver "github.com/bytebase/omni/oracle/driver"
@@ -28,50 +28,39 @@ import (
 // specs is every engine's driver. Its config steps run in order, so an engine
 // that fails two of them reports the first.
 var specs = map[storepb.Engine]spec{
-	storepb.Engine_BIGQUERY:   {config: []step{gcpCredential, bigqueryProject}},
-	storepb.Engine_CASSANDRA:  {config: []step{allHosts, hostTLS, tunnel}},
-	storepb.Engine_CLICKHOUSE: {config: []step{extraParams, staticTLS, tunnel}},
-	// CockroachDB and Redshift print timestamps as PostgreSQL does.
-	storepb.Engine_COCKROACHDB: {
-		config:               []step{certKeyPair, fallbackDatabase, taskRunApplicationName, hostTLS, tunnel},
-		fillZeroAffectedRows: true, formatTimestamp: pgdriver.FormatTimestamp,
-	},
+	storepb.Engine_BIGQUERY:    {config: []step{gcpCredential, bigqueryProject}},
+	storepb.Engine_CASSANDRA:   {config: []step{allHosts, hostTLS, tunnel}},
+	storepb.Engine_CLICKHOUSE:  {config: []step{extraParams, staticTLS, tunnel}},
+	storepb.Engine_COCKROACHDB: {config: []step{certKeyPair, fallbackDatabase, hostTLS, tunnel}},
 	// Cosmos DB executes nothing: the query language has no statement that
 	// changes data, and the omni driver has no Executor.
-	storepb.Engine_COSMOSDB:   {config: []step{cosmosdbCredential}, query: cosmosdbQuery},
-	storepb.Engine_DATABRICKS: {config: []step{databricksToken}},
-	storepb.Engine_DORIS:      {config: []step{bytebaseApplicationName, tunnel, staticTLS}},
-	storepb.Engine_DYNAMODB:   {config: []step{dynamodbLogin}},
-	storepb.Engine_ELASTICSEARCH: {
-		config: []step{elasticsearchTLS, openSearchIAMOrTunnel},
-		query:  elasticsearchQuery, ping: elasticsearchPing,
-	},
-	storepb.Engine_HIVE:    {config: []step{hiveParams, staticTLS}, open: hiveOpen, ephemeral: true},
-	storepb.Engine_MARIADB: {config: []step{bytebaseApplicationName, extraParams, mysqlLogin}},
-	storepb.Engine_MONGODB: {config: []step{allHosts, mongodbParams, hostTLS, tunnel}},
+	storepb.Engine_COSMOSDB:      {config: []step{cosmosdbCredential}},
+	storepb.Engine_DATABRICKS:    {config: []step{databricksToken}},
+	storepb.Engine_DORIS:         {config: []step{tunnel, staticTLS}},
+	storepb.Engine_DYNAMODB:      {config: []step{dynamodbLogin}},
+	storepb.Engine_ELASTICSEARCH: {config: []step{elasticsearchTLS, openSearchIAMOrTunnel}},
+	storepb.Engine_HIVE:          {config: []step{hiveParams, staticTLS}},
+	storepb.Engine_MARIADB:       {config: []step{extraParams, mysqlLogin}},
+	storepb.Engine_MONGODB:       {config: []step{allHosts, mongodbParams, hostTLS, tunnel}},
 	storepb.Engine_MSSQL: {config: []step{
 		fallbackDatabase, extraParams, mssqlEncryption, azureToken,
 	}},
-	storepb.Engine_MYSQL:     {config: []step{bytebaseApplicationName, extraParams, mysqlLogin}},
-	storepb.Engine_OCEANBASE: {config: []step{bytebaseApplicationName, extraParams, mysqlLogin}},
+	storepb.Engine_MYSQL:     {config: []step{extraParams, mysqlLogin}},
+	storepb.Engine_OCEANBASE: {config: []step{extraParams, mysqlLogin}},
 	storepb.Engine_ORACLE:    {config: []step{extraParams, oracleService, oracleTLS, tunnel}},
 	storepb.Engine_POSTGRES: {
-		config:               []step{certKeyPair, fallbackDatabase, extraParams, taskRunApplicationName, pgLogin, tunnel, pgMode},
-		fillZeroAffectedRows: true, formatTimestamp: pgdriver.FormatTimestamp,
+		config: []step{certKeyPair, fallbackDatabase, extraParams, pgLogin, tunnel, pgMode},
 	},
-	storepb.Engine_REDIS: {config: []step{redisTopology}, ephemeral: true},
+	storepb.Engine_REDIS: {config: []step{redisTopology}},
 	storepb.Engine_REDSHIFT: {
-		config:          []step{certKeyPair, fallbackDatabase, redshiftDatashare, clientCertTLS, tunnel},
-		formatTimestamp: pgdriver.FormatTimestamp,
+		config: []step{certKeyPair, fallbackDatabase, redshiftDatashare, clientCertTLS, tunnel},
 	},
-	storepb.Engine_SNOWFLAKE: {
-		config: []step{snowflakeKey}, fillZeroAffectedRows: true, formatTimestamp: snowflakeTimestamp,
-	},
+	storepb.Engine_SNOWFLAKE: {config: []step{snowflakeKey}},
 	storepb.Engine_SPANNER:   {config: []step{fallbackDatabase, gcpCredential, spannerOptions, spannerTLS}},
-	storepb.Engine_STARROCKS: {config: []step{bytebaseApplicationName, tunnel, staticTLS}},
-	storepb.Engine_TIDB:      {config: []step{bytebaseApplicationName, extraParams, tunnel, staticTLS}},
+	storepb.Engine_STARROCKS: {config: []step{tunnel, staticTLS}},
+	storepb.Engine_TIDB:      {config: []step{extraParams, tunnel, staticTLS}},
 	// Trino's database is the catalog.
-	storepb.Engine_TRINO: {config: []step{fallbackDatabase, staticTLS}, fillZeroAffectedRows: true},
+	storepb.Engine_TRINO: {config: []step{fallbackDatabase, staticTLS}},
 }
 
 // step maps one part of a connection onto the contract's Config.
@@ -88,18 +77,19 @@ type opening struct {
 }
 
 // mapConfig maps config onto the contract's Config: the data source's endpoint
-// and login, the connection's database and what the server last reported, then
-// the engine's steps.
+// and login, the connection's database, what the server last reported and the
+// session's application name, then the engine's steps.
 func (s spec) mapConfig(ctx context.Context, d *Driver, config db.ConnectionConfig) (odriver.Config, error) {
 	ds := config.DataSource
 	o := &opening{ctx: ctx, d: d, config: config, ds: ds, cfg: odriver.Config{
-		Host:          ds.GetHost(),
-		Port:          ds.GetPort(),
-		Database:      config.ConnectionContext.DatabaseName,
-		User:          ds.GetUsername(),
-		Password:      config.Password,
-		ReadOnly:      config.ConnectionContext.ReadOnly,
-		EngineVersion: config.ConnectionContext.EngineVersion,
+		Host:            ds.GetHost(),
+		Port:            ds.GetPort(),
+		Database:        config.ConnectionContext.DatabaseName,
+		User:            ds.GetUsername(),
+		Password:        config.Password,
+		ReadOnly:        config.ConnectionContext.ReadOnly,
+		EngineVersion:   config.ConnectionContext.EngineVersion,
+		ApplicationName: applicationName(config.ConnectionContext.TaskRunUID),
 	}}
 	for _, step := range s.config {
 		if err := step(o); err != nil {
@@ -130,25 +120,40 @@ func mergeExtraParams(o *opening) error {
 	return nil
 }
 
+// hiveParams logs in to HiveServer2 with the data source's Kerberos principal,
+// if it has one. Hive's client cannot dial through a tunnel.
+func hiveParams(o *opening) error {
+	ds := o.ds
+	if ds.GetSshHost() != "" {
+		return errors.Errorf("an SSH data source is not supported for Hive: forward a local port to %s:%s and use the forwarded host and port instead", ds.GetHost(), cmp.Or(ds.GetPort(), "10000"))
+	}
+	if krb := ds.GetSaslConfig().GetKrbConfig(); krb != nil {
+		o.cfg.Options = hivedriver.Options{Kerberos: &hivedriver.Kerberos{
+			Primary:              krb.Primary,
+			Instance:             krb.Instance,
+			Realm:                krb.Realm,
+			Keytab:               krb.Keytab,
+			KDCHost:              krb.KdcHost,
+			KDCPort:              krb.KdcPort,
+			KDCTransportProtocol: krb.KdcTransportProtocol,
+		}}
+	}
+	return mergeExtraParams(o)
+}
+
 // fallbackDatabase is the connection's database, else the data source's.
 func fallbackDatabase(o *opening) error {
 	o.cfg.Database = cmp.Or(o.cfg.Database, o.ds.GetDatabase())
 	return nil
 }
 
-func bytebaseApplicationName(o *opening) error {
-	o.cfg.ApplicationName = "bytebase"
-	return nil
-}
-
-// taskRunApplicationName names a task run's session by
-// db.TaskRunApplicationName, and any other "bytebase".
-func taskRunApplicationName(o *opening) error {
-	o.cfg.ApplicationName = "bytebase"
-	if uid := o.config.ConnectionContext.TaskRunUID; uid != nil {
-		o.cfg.ApplicationName = db.TaskRunApplicationName(*uid)
+// applicationName names a task run's session db.TaskRunApplicationName, by
+// which the rollout page finds it, and any other session "bytebase".
+func applicationName(taskRunUID *int64) string {
+	if taskRunUID == nil {
+		return "bytebase"
 	}
-	return nil
+	return db.TaskRunApplicationName(*taskRunUID)
 }
 
 // allHosts lists the data source's host and every additional address, each
@@ -185,7 +190,7 @@ func spannerOptions(o *opening) error {
 
 // mongodbParams maps the data source's connection settings onto connection
 // string options, which the extra parameters override. The driver defaults
-// authSource to admin and appName to "bytebase".
+// authSource to admin and appName to Config.ApplicationName.
 func mongodbParams(o *opening) error {
 	ds := o.ds
 	if authDatabase := ds.GetAuthenticationDatabase(); authDatabase != "" {
@@ -319,13 +324,4 @@ func snowflakeKey(o *opening) error {
 		PrivateKeyPassphrase: o.ds.GetAuthenticationPrivateKeyPassphrase(),
 	}
 	return nil
-}
-
-// snowflakeTimestamp writes a timestamp google.protobuf.Timestamp cannot hold:
-// RFC 3339 with its offset, or the UTC wall time without a zone.
-func snowflakeTimestamp(t time.Time, withTZ bool) string {
-	if withTZ {
-		return t.Format(time.RFC3339Nano)
-	}
-	return t.UTC().Format("2006-01-02 15:04:05.999999999")
 }

@@ -3,16 +3,13 @@
 // the table in engines.go.
 //
 // An engine's spec holds what Bytebase owns about it: how a data source maps
-// onto the contract's Config (credentials, IAM, tunnels, TLS), and where the
-// product's execute and query calls differ from the shared ones.
-// Everything after the dial is the omni driver's.
+// onto the contract's Config (credentials, IAM, tunnels, TLS). Everything after
+// the dial is the omni driver's.
 package drivers
 
 import (
 	"context"
-	"io"
 	"sync"
-	"time"
 
 	"connectrpc.com/connect"
 	odriver "github.com/bytebase/omni/driver"
@@ -30,9 +27,6 @@ import (
 func init() {
 	for engine, s := range specs {
 		s.engine, _ = omnidrivers.Engine(engines.Kind(engine))
-		if location, schema := engines.PriorBackup(engine); location == engines.BackupInSchema {
-			s.dump = dumpWithout(schema)
-		}
 		specs[engine] = s
 	}
 }
@@ -44,37 +38,18 @@ func Capability[T any](engine storepb.Engine) (T, bool) {
 	return c, ok
 }
 
-// spec is what one engine's driver does beyond the shared adapter.
+// spec is one engine's driver.
 type spec struct {
 	// engine is the engine's omni driver, which init looks up.
 	engine odriver.Engine
 	// config maps the connection onto the contract's Config, one step after
 	// another.
 	config []step
-	// open replaces engine.Open.
-	open func(ctx context.Context, engine odriver.Engine, cfg odriver.Config, config db.ConnectionConfig) (odriver.Driver, error)
-
-	// ephemeral runs each query on a session of its own rather than on the one
-	// the driver holds.
-	ephemeral bool
-	// fillZeroAffectedRows shows "Affected Rows 0" for a statement that reports
-	// neither rows nor a count.
-	fillZeroAffectedRows bool
-	// formatTimestamp writes a timestamp google.protobuf.Timestamp cannot hold;
-	// nil leaves it to the API's timestamp.
-	formatTimestamp func(t time.Time, withTZ bool) string
-
-	// A nil hook takes the adapter's behavior.
-	query func(ctx context.Context, d *Driver, statement string, queryContext db.QueryContext) ([]*v1pb.QueryResult, error)
-	ping  func(ctx context.Context, d *Driver) error
-	dump  func(ctx context.Context, d *Driver, out io.Writer, metadata *metadatapb.DatabaseSchemaMetadata) error
 }
 
 // Driver is Bytebase's driver for every engine, over the engine's omni driver.
 type Driver struct {
 	odriver.Driver
-	spec    spec
-	config  db.ConnectionConfig
 	closers []func() error
 
 	// session is the held query session, opened by the first query. mu
@@ -93,16 +68,11 @@ func Open(ctx context.Context, engine storepb.Engine, config db.ConnectionConfig
 }
 
 func openSpec(ctx context.Context, s spec, config db.ConnectionConfig) (db.Driver, error) {
-	opened := &Driver{spec: s, config: config}
+	opened := &Driver{}
 	cfg, err := s.mapConfig(ctx, opened, config)
 	if err == nil {
 		var impl odriver.Driver
-		if s.open != nil {
-			impl, err = s.open(ctx, s.engine, cfg, config)
-		} else {
-			impl, err = s.engine.Open(ctx, cfg)
-		}
-		if err == nil {
+		if impl, err = s.engine.Open(ctx, cfg); err == nil {
 			opened.Driver = impl
 			return opened, nil
 		}
@@ -137,14 +107,6 @@ func (d *Driver) Close(context.Context) error {
 	return err
 }
 
-// Ping reaches the server.
-func (d *Driver) Ping(ctx context.Context) error {
-	if d.spec.ping != nil {
-		return d.spec.ping(ctx, d)
-	}
-	return d.Driver.Ping(ctx)
-}
-
 // Execute runs a change script, reporting each step to the task run log.
 func (d *Driver) Execute(ctx context.Context, statement string, opts db.ExecuteOptions) (int64, error) {
 	executor, ok := d.Driver.(odriver.Executor)
@@ -157,9 +119,6 @@ func (d *Driver) Execute(ctx context.Context, statement string, opts db.ExecuteO
 
 // QueryConn runs a script for the SQL editor.
 func (d *Driver) QueryConn(ctx context.Context, statement string, queryContext db.QueryContext) ([]*v1pb.QueryResult, error) {
-	if d.spec.query != nil {
-		return d.spec.query(ctx, d, statement, queryContext)
-	}
 	if runOn := queryContext.Option.GetRedisRunCommandsOn(); v1pb.QueryOption_RedisRunCommandsOn_name[int32(runOn)] == "" {
 		return nil, errors.Errorf("unknown RedisRunCommandOn enum %v", runOn)
 	}
@@ -167,7 +126,7 @@ func (d *Driver) QueryConn(ctx context.Context, statement string, queryContext d
 	if err != nil {
 		return nil, err
 	}
-	return d.spec.queryResults(results, queryContext.MaximumSQLResultSize), nil
+	return queryResults(results, queryContext.MaximumSQLResultSize), nil
 }
 
 // SyncInstance reads the server's version, databases and roles.
@@ -184,15 +143,6 @@ func (d *Driver) SyncDBSchema(ctx context.Context) (*metadatapb.DatabaseSchemaMe
 	return d.SyncDatabase(ctx)
 }
 
-// Dump writes the database's schema DDL, nothing for an engine whose omni driver
-// renders none.
-func (d *Driver) Dump(ctx context.Context, out io.Writer, metadata *metadatapb.DatabaseSchemaMetadata) error {
-	if d.spec.dump != nil {
-		return d.spec.dump(ctx, d, out, metadata)
-	}
-	return d.Driver.Dump(ctx, out, metadata)
-}
-
 // openSession opens a query session.
 func (d *Driver) openSession(ctx context.Context) (odriver.Session, error) {
 	return d.Session(ctx)
@@ -201,14 +151,6 @@ func (d *Driver) openSession(ctx context.Context) (odriver.Session, error) {
 // querySession runs statement on the held session, which it opens when there is
 // none and drops when a query leaves it unusable.
 func (d *Driver) querySession(ctx context.Context, statement string, opts odriver.QueryOptions) ([]*odriver.Result, error) {
-	if d.spec.ephemeral {
-		session, err := d.openSession(ctx)
-		if err != nil {
-			return nil, err
-		}
-		defer func() { _ = session.Close() }()
-		return session.Query(ctx, statement, opts)
-	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.session == nil {
