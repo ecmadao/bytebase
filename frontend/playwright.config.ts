@@ -28,7 +28,7 @@ export default defineConfig({
     },
     {
       name: "chromium",
-      testIgnore: ["**/framework/**"],
+      testIgnore: ["**/framework/**", "**/agent-eval/**"],
       use: { ...devices["Desktop Chrome"], storageState: ".auth/state.json" },
       dependencies: ["setup"],
     },
