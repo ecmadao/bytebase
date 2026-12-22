@@ -40769,8 +40769,9 @@ upgrades and is not a valid self-hosted license.</p></td>
                 <td>GetSubscription</td>
                 <td><a href="#bytebase.v1.GetSubscriptionRequest">GetSubscriptionRequest</a></td>
                 <td><a href="#bytebase.v1.Subscription">Subscription</a></td>
-                <td><p>Returns the workspace policy. Without an active license, self-hosted
-workspaces use FREE and Cloud workspaces use the included CLOUD allowance.</p></td>
+                <td><p>Returns the effective workspace subscription. Self-hosted workspaces
+without an active license use FREE. Cloud workspaces retain their
+included allowance and any applicable paid seat capacity.</p></td>
               </tr>
             
               <tr>

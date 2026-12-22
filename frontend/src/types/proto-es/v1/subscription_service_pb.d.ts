@@ -1398,8 +1398,9 @@ export declare const PlanFeatureSchema: GenEnum<PlanFeature>;
  */
 export declare const SubscriptionService: GenService<{
   /**
-   * Returns the workspace policy. Without an active license, self-hosted
-   * workspaces use FREE and Cloud workspaces use the included CLOUD allowance.
+   * Returns the effective workspace subscription. Self-hosted workspaces
+   * without an active license use FREE. Cloud workspaces retain their
+   * included allowance and any applicable paid seat capacity.
    *
    * @generated from rpc bytebase.v1.SubscriptionService.GetSubscription
    */

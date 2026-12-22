@@ -7758,8 +7758,9 @@ paths:
         - bytebase.v1.SubscriptionService
       summary: GetSubscription
       description: |-
-        Returns the workspace policy. Without an active license, self-hosted
-         workspaces use FREE and Cloud workspaces use the included CLOUD allowance.
+        Returns the effective workspace subscription. Self-hosted workspaces
+         without an active license use FREE. Cloud workspaces retain their
+         included allowance and any applicable paid seat capacity.
       operationId: bytebase.v1.SubscriptionService.GetSubscription
       parameters:
         - name: Connect-Protocol-Version

@@ -36,8 +36,9 @@ const (
 //
 // SubscriptionService manages enterprise subscriptions and licensing.
 type SubscriptionServiceClient interface {
-	// Returns the workspace policy. Without an active license, self-hosted
-	// workspaces use FREE and Cloud workspaces use the included CLOUD allowance.
+	// Returns the effective workspace subscription. Self-hosted workspaces
+	// without an active license use FREE. Cloud workspaces retain their
+	// included allowance and any applicable paid seat capacity.
 	GetSubscription(ctx context.Context, in *GetSubscriptionRequest, opts ...grpc.CallOption) (*Subscription, error)
 	// Exports active VCS users as CSV.
 	ExportVCSProviderUsers(ctx context.Context, in *ExportVCSProviderUsersRequest, opts ...grpc.CallOption) (*ExportVCSProviderUsersResponse, error)
@@ -163,8 +164,9 @@ func (c *subscriptionServiceClient) ListPurchasePlans(ctx context.Context, in *L
 //
 // SubscriptionService manages enterprise subscriptions and licensing.
 type SubscriptionServiceServer interface {
-	// Returns the workspace policy. Without an active license, self-hosted
-	// workspaces use FREE and Cloud workspaces use the included CLOUD allowance.
+	// Returns the effective workspace subscription. Self-hosted workspaces
+	// without an active license use FREE. Cloud workspaces retain their
+	// included allowance and any applicable paid seat capacity.
 	GetSubscription(context.Context, *GetSubscriptionRequest) (*Subscription, error)
 	// Exports active VCS users as CSV.
 	ExportVCSProviderUsers(context.Context, *ExportVCSProviderUsersRequest) (*ExportVCSProviderUsersResponse, error)

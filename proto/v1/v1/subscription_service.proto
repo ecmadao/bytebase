@@ -12,8 +12,9 @@ option go_package = "github.com/bytebase/bytebase/backend/generated-go/v1";
 
 // SubscriptionService manages enterprise subscriptions and licensing.
 service SubscriptionService {
-  // Returns the workspace policy. Without an active license, self-hosted
-  // workspaces use FREE and Cloud workspaces use the included CLOUD allowance.
+  // Returns the effective workspace subscription. Self-hosted workspaces
+  // without an active license use FREE. Cloud workspaces retain their
+  // included allowance and any applicable paid seat capacity.
   rpc GetSubscription(GetSubscriptionRequest) returns (Subscription) {
     option (google.api.http) = {get: "/v1/subscription"};
     option (google.api.method_signature) = "";
