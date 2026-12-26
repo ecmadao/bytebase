@@ -1,7 +1,7 @@
 # Product UI redesign
 
 **Status:** Stage 1.1 (frontend colors) implemented. [Stage 2.3 navigation](#7-left-sidebar-and-top-bar-e)
-is a proposal for review, not an implemented change. Stage 2.4 covers page layouts separately.
+and [Stage 2.4 dashboard layouts](#dashboard-layouts) are separate design proposals.
 The original design is from 2026-12-13. Code references are to `main` at
 `c90703ebcc`.
 
@@ -14,6 +14,7 @@ and its finish line, so a person or an agent can pick one up without reading the
 - [3. Color (A)](#3-color-a) · [4. Font (B)](#4-font-b) · [5. Size and shape (C)](#5-size-and-shape-c) ·
   [6. Shared components (D)](#6-shared-components-d)
 - [7. Left sidebar and top bar (E)](#7-left-sidebar-and-top-bar-e)
+- [Dashboard layouts (Stage 2.4)](#dashboard-layouts)
 - [8. Pages (F1 to F9)](#8-pages-f1-to-f9)
 - [9. Decisions still open](#9-decisions-still-open)
 - [10. Finish line](#10-finish-line)
@@ -324,9 +325,10 @@ const twMerge = extendTailwindMerge({ extend: { theme: { text: ["compact"] } } }
 
 ### Spacing
 
-No new values. Page padding is 24px at the sides, 8px between controls and 24px between sections.
-List pages are at most 1280px wide, Plan and Deploy 1200px, Add instance 1120px, and the Home column
-768px. Only menus, popovers and dialogs have a shadow.
+Use 24px side padding at viewport widths of 1024px and up, 16px below. Leave 8px between
+controls, 16px between related blocks and 24px between independent sections. See
+[dashboard layouts](#dashboard-layouts) for proposed content widths and exceptions.
+Only menus, popovers and dialogs have a shadow.
 
 **Contract:** in "Controls", the `md` row and every mention of 36px, including the Copy and Agent
 tables. In "Typography", add the 13 / 20 role. In "Borders, Corners", allow `rounded-lg` on dialogs,
@@ -798,6 +800,95 @@ and return. Verify that only an explicit toggle changes the saved choice. Follow
 header, both sidebars, route transitions and keyboard focus in the browser. See section 2 of the
 [pre-PR checklist](../pre-pr-checklist.md).
 
+## Dashboard layouts
+
+**Stage 2.4 proposal, not implementation.** Review the page body inside the
+[Stage 2.3 navigation shell](https://github.com/bytebase/bytebase/pull/22588).
+The examples show proposed layouts at 1440px and 390px with sample data. They do not
+change page workflows, permissions, control sizes or the independent SQL Editor layout.
+
+### One title, one content boundary
+
+Navigation owns the destination. Keep the actual workspace or project name in the Home
+header and the project path there too, even when it wraps. Don't add another Home heading
+or repeat a destination such as MCP in the body. A plan name below `Plans / #116` identifies
+the resource, not the route. Keep it. Give each route one meaningful level-one heading.
+
+Measure the pane **after** the sidebar, docked panels and any scrollbar. Apply the side
+padding once. Center the content in the space left over. The limits below exclude padding;
+they never force a minimum width. Keep the top bar and its restore button at the shell edges.
+
+| Content | Proposed maximum | What shares the boundary |
+| --- | ---: | --- |
+| My Issues and project Issues | 1280px | Filters, tabs, rows and pagination |
+| Plan and deployment details | 1200px | Title, actions, metadata and phase area |
+| Add instance | 1120px | Fields, Cancel, Test Connection and Create |
+| Workspace Home | 768px | Prompt or setup state, quick links |
+| Project Home | Fluid | Keep issues and databases side by side when they fit |
+| Operational tables and split diffs | Fluid | Use the available pane; scroll wide content locally |
+
+### Reading lists and operational tables
+
+At 1440px, a 208px sidebar and two 24px insets leave 1184px. Both Issues pages already
+fit. Hiding the sidebar leaves 1392px. A 1280px limit gives back 96px rather than 208px,
+but keeps titles and status closer together. At 390px, both lists use 358px. Align the
+pager with the list instead of adding a second inset. Leave row contents and filters alone.
+
+![My Issues with the sidebar hidden at 1440px and pagination aligned at 390px](product-ui-redesign/layout-my.webp)
+
+Instances needs the extra width for column comparisons. Keep horizontal scrolling inside
+the table. Center loading, empty and failed states in the **visible** frame so a user can
+see the result or retry without scrolling sideways. Leave a single 16px gap above the pager.
+
+![Instances with empty feedback centered in the visible table at both widths](product-ui-redesign/layout-instances.webp)
+
+### Plans and forms
+
+Use one outer edge for the sticky plan title and actions, metadata and phases. Keep phase
+markers inside that boundary. On phones reduce the marker gutter rather than squeezing task
+names. Keep the dashboard main pane as the scroller. A docked file or split diff may use
+the full remaining width; do not apply the standard plan maximum to each side.
+
+![Plan title, metadata and deployment phases using the same page insets](product-ui-redesign/layout-plan.webp)
+
+The current Add instance wrapper leaves 976px for fields on desktop. Increasing usable
+width to 1120px can fit more engines per row without changing the picker. Give the form
+and action row the same scrollbar allowance. On a 390px phone, fields and Cancel should
+both start at x=16, not x=27 for the fields and x=16 for Cancel. Preserve the existing
+form scroller and help panel without introducing another page scrollbar.
+
+![Add instance with the form and action row on matching edges](product-ui-redesign/layout-add.webp)
+
+### Settings and save recovery
+
+Adjacent padded settings sections already own the space around their divider. Remove
+the extra parent gap only there. Align the last field edge with Update. Show the footer
+only while dirty. After a confirmed save failure, keep the draft and show one alert above
+the action row instead of stacking notifications over Update. A partial save must identify
+the unsaved sections. If the outcome is uncertain, ask the user to verify it before retrying.
+
+![A failed settings save with one message above visible Cancel and Update actions](product-ui-redesign/layout-failure.webp)
+
+Allow the footer to grow for translations. Reserve its actual height so the last field
+and error can scroll above it. If space is short, let the message scroll with the form
+and keep actions reachable. Avoid a global toast relocation or new footers on read-only
+and autosave pages.
+
+### Home and review decisions
+
+Center Workspace Home in a 768px column. Keep existing commands and content; let quick
+links wrap without clipping labels. Applying this limit to Project Home would push
+Databases below active issues. Keep its two-column overview on wide screens and stack
+sections on narrow screens. Review new Home content separately in F5.
+
+![Workspace Home with a centered desktop column and wrapping phone links](product-ui-redesign/layout-home.webp)
+
+**Before implementation**, record the decision on the list limit with a hidden sidebar,
+usable widths for plans and forms, the Project Home exception and save feedback placement.
+Compare both widths with the same navigation and data. Check the
+[layout acceptance criteria](../agents/frontend-ux.md#dashboard-layouts) in the implementation
+PR, including scroll restoration, unsaved changes, short screens and failed saves.
+
 ## 8. Pages (F1 to F9)
 
 ### F1. Issues
@@ -909,7 +1000,8 @@ AI is off.
 **Files:** [`LandingPage.tsx`](../../frontend/src/routes/workspace/LandingPage.tsx),
 `ProjectHomePage.tsx`, `LandingAgentComposer.tsx`, `modules/workspace-setup-guide/`.
 
-- One column, 768px. The question box comes first, with three visible suggestions. It holds only the
+- Workspace Home uses one 768px column. See the [Project Home exception](#home-and-review-decisions).
+  The question box comes first, with three visible suggestions. It holds only the
   text and Send; `@` picks a project or database, so there is no picker in it.
 - **Needs you** comes next: failed deploys, approvals waiting for me, plans ready to deploy. Then
   **Jump back in** replaces Quick links. On the workspace Home, every row in both lists names its

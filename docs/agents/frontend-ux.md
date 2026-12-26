@@ -815,6 +815,48 @@ surface from task complexity, user context, and expected navigation.
 
 - **Dialog sizing contract** — `DialogContent` and `AlertDialogContent` are padded (`p-6`) by default; don't add inner padding wrappers, and override with `p-*` on the content element when needed. `DialogContent` defaults to a wide content size (`max-w-[max(48rem,55vw)]`); pass `max-w-*` (and `w-*` if needed) for smaller dialogs. Keep component defaults free of responsive variants like `2xl:max-w-*` — tailwind-merge can't replace them with a caller's unprefixed utility, so they silently win on wide screens.
 
+## Dashboard Layouts
+
+**Stage 2.4 proposal for review.** Apply these rules to the dashboard page frame,
+not to the SQL Editor, sheets or dialogs. See the
+[layout proposals and mockups](../design/product-ui-redesign.md#dashboard-layouts).
+
+- **Heading.** Coordinate with [dashboard navigation](#dashboard-navigation).
+  Provide one meaningful `h1` per route. Do not duplicate a destination, Home name
+  or project path already shown in the header. Keep distinct resource titles,
+  descriptions, section headings and page actions.
+- **Width.** Use the existing page layout variants. Subtract the sidebar, open
+  panels and scrollbar before centering content. Apply [page insets](#spacing)
+  once, not again inside toolbars or footers. At 768-1023px the desktop sidebar
+  and 16px insets coexist. The top bar stays full width within the dashboard pane.
+- **Content limits.** Cap reading lists at 1280px, standard plan and deployment
+  details at 1200px, Add instance at 1120px and Workspace Home at 768px. These
+  are usable widths excluding padding. Keep operational tables, split diffs
+  and the wide Project Home overview fluid. Stack Project Home sections when
+  they no longer fit. Never force a page-wide horizontal scrollbar.
+- **Alignment.** Filters, results and pagination share edges. Use one 16px gap
+  above a separate pager. Keep table feedback and recovery actions centered in
+  the visible scroll area. Preserve phase indents inside the plan boundary.
+  Padded form sections own their divider spacing; do not add a parent gap too.
+- **Scrolling.** Preserve the dashboard main scroll container and restoration.
+  Keep existing independent form or split-pane scrolling local. Size the body
+  below the actual header, wrapped banners and setup guide, not a fixed viewport
+  subtraction. Allow the last field and its error to scroll clear of sticky actions.
+- **Saving.** Align the [form footer](#page-forms) to the fields, including
+  scrollbar space. After a failed settings save, retain unsaved values and show
+  one [recovery message](#alerts-and-recovery-messages) above the actions. Never
+  obscure Cancel or Update with a toast, announce the same failure twice or
+  automatically retry an uncertain write. Let long feedback scroll with the
+  form if it would crowd out the controls.
+
+**Acceptance checks.** Compare 1440px and 390px with matching data. Check both
+sidebar states, 320px, either side of 768px and 1024px, wider desktops, short
+viewports, 200% zoom and long translations. Use both Issues routes to check
+back navigation restores filters and scroll. Test table loading, empty, error
+and populated states after horizontal scrolling. Check clean, dirty, invalid,
+saving, failed and successful saves, including keyboard access to recovery and
+canceling a route change without losing the draft, scroll position or scope.
+
 ## Form Workflows
 
 ### Shared Form Anatomy
