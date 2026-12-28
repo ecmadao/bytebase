@@ -474,6 +474,54 @@ destinations. Verify all groups start open with empty storage. Collapse the
 current group, reload, deep-link to a child and reopen the drawer. Check
 that the group stays closed until toggled and other scopes are unaffected.
 
+## Home and Onboarding
+
+**Stage 3.1 design review.** These are acceptance criteria for the
+[proposed Home changes](../design/product-ui-redesign.md#f5-home), not a record
+of implementation. Keep the navigation shell, explicit Home routes, last-page
+restore, SQL Editor preference and current AI eligibility unchanged.
+
+- **Suggestions.** On Workspace and Project Home, show the first three eligible
+  starters below the composer, or fewer when fewer qualify. Omit an empty row.
+  Keep additional actions in an accessible menu. Wrap prompts, preserve touch
+  targets and keep Send visible. Preserve starter behavior, mentions, keyboard
+  shortcuts and the current scope. Do not expose activity without permission.
+- **Workspace.** Order the available sections: composer, pending approvals,
+  personalized shortcuts, resumable setup, AI configuration. Omit absent sections
+  without placeholders. Keep Configure AI quiet and below daily work, with the
+  current settings permission, deployment checks and destination.
+- **Shortcuts.** Preserve saved choices and ordering. Keep Customize accessible
+  even with no visible links. Support keyboard reordering. Show Last visit only
+  for a project the current user can still open in this workspace. Clear stale
+  destinations on scope change or failed access checks.
+- **Setup.** Use the configured journey, current permissions and guide progress,
+  not a fixed step count. Keep ordinary Home available on Skip, unknown state,
+  failure or blocked progress. An eligible user can choose View all steps.
+  Automatic focus requires a confirmed first-run handoff for this user and
+  workspace and an actionable step; otherwise use the compact guide. Never
+  infer workspace age from visible resources or the number of members.
+  Show the guide once. Back to Home preserves progress and restores focus to
+  the opener. Respect dismissal, resume and completion acknowledgement.
+- **Project.** Keep permitted Query a database and Change a database actions
+  above the composer.
+  Preserve the archived view. Active issues and Databases load and recover
+  independently. Do not duplicate the project title, ID or pending reviews.
+- **Pending approvals (separate change).** Show up to five accessible open
+  issues awaiting this user, newest update first. Identify the project on
+  every row, wrapping long names. Open the existing review destination.
+  Omit the section on confirmed empty results. Show first-load failure and
+  Retry above the result area. Keep authorized rows with a stale notice only
+  on transient refresh failure. Clear them on scope or access change, ignore
+  superseded responses and retry only the read. Do not block other sections.
+
+**Acceptance checks.** Use matched product captures at 1440px and 390px with
+both sidebar states, long labels, visible focus and keyboard-only navigation.
+Verify English, Chinese, Japanese, Spanish and Vietnamese. Cover zero through
+three prompts and overflow, no AI, restricted access, no shortcuts, unavailable
+Last visit, default and extended journeys, Skip and resume. Exercise slow,
+failed and retried loads, permission loss and workspace switches in flight.
+Test cross-project reviewers and non-reviewers, including issue and plan links.
+
 ## SQL Editor Entry
 
 - Links from outside SQL Editor MUST open in a new browser tab. Use
@@ -482,13 +530,21 @@ that the group stays closed until toggled and other scopes are unaffected.
   accessible new-tab description and project and database targets. Do not change
   navigation within the editor or replace its header with the dashboard bar.
 
-- Project Home's Query database command MUST create and select a fresh,
+- Project Home's **Query a database** command MUST create and select a fresh,
   disconnected local worksheet before opening the project-scoped database
   drawer. Selecting a database connects that same worksheet without executing
   SQL. Dismissing the drawer preserves the worksheet and returns editor focus.
 - Starting another query MUST preserve parked worksheets and their SQL,
   connections, and batch targets. Blank worksheets MUST NOT create remote
   saved queries until normal autosave has SQL content to save.
+- Verify from **Project Home**, not just the editor welcome screen. A generic
+  project URL or a popup assertion alone is insufficient. With a populated
+  worksheet parked, check the new tab's active worksheet and project picker,
+  then select a database. Repeat and dismiss with Escape. Assert distinct
+  worksheet identities, restored focus, intact prior targets, no SQL execution
+  and no blank remote save. Reload must not repeat the handoff. Reject stale
+  scope or permission changes; Retry for a failed picker read must reuse the
+  worksheet. The header SQL Editor link retains normal session restoration.
 
 ## Tabs
 
@@ -847,7 +903,8 @@ inside the [navigation shell](#dashboard-navigation), not to the SQL Editor, dia
 - **Width.** Use the remaining pane after sidebars, panels and scrollbars. Apply
   [page insets](#spacing) once. At 768-1023px the desktop sidebar and 16px insets
   coexist. Home, Issues, plans, deployments, split views and operational tables
-  MUST NOT inherit a reading-column maximum. Preserve the existing Home layouts.
+  MUST NOT inherit a reading-column maximum. Keep Home fluid when changing
+  [section order](#home-and-onboarding).
 - **Alignment.** Align filters, rows and pagination. Use a single 16px gap before
   the pager. Keep table scrolling local and center loading and empty states
   in the visible scroll area. Align plan metadata and phases with the sticky title,
