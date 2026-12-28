@@ -481,15 +481,14 @@ that the group stays closed until toggled and other scopes are unaffected.
 of implementation. Keep the navigation shell, explicit Home routes, last-page
 restore, SQL Editor preference and current AI eligibility unchanged.
 
-- **Suggestions.** On Workspace and Project Home, show the first three eligible
-  starters below the composer, or fewer when fewer qualify. Omit an empty row.
-  Keep additional actions in an accessible menu. Wrap prompts, preserve touch
-  targets and keep Send visible. Preserve starter behavior, mentions, keyboard
-  shortcuts and the current scope. Do not expose activity without permission.
-- **Workspace.** Order the available sections: composer, pending approvals,
-  personalized shortcuts, resumable setup, AI configuration. Omit absent sections
-  without placeholders. Keep Configure AI quiet and below daily work, with the
-  current settings permission, deployment checks and destination.
+- **Agent.** Preserve the composer on Workspace and Project Home. Keep the
+  current starter and dropdown inside the composer, with the same permissions,
+  mentions, shortcuts and scope. Do not add a separate prompt row.
+- **Workspace.** Keep the composer first when available. For eligible self-hosted
+  administrators with AI disabled, keep the full Set up AI Assistant notice,
+  explanation and Configure AI action first, with the same settings destination.
+  Follow with pending approvals, personalized shortcuts and resumable setup.
+  Omit unavailable sections without reserving space.
 - **Shortcuts.** Preserve saved choices and ordering. Keep Customize accessible
   even with no visible links. Support keyboard reordering. Show Last visit only
   for a project the current user can still open in this workspace. Clear stale
@@ -497,15 +496,16 @@ restore, SQL Editor preference and current AI eligibility unchanged.
 - **Setup.** Use the configured journey, current permissions and guide progress,
   not a fixed step count. Keep ordinary Home available on Skip, unknown state,
   failure or blocked progress. An eligible user can choose View all steps.
-  Automatic focus requires a confirmed first-run handoff for this user and
-  workspace and an actionable step; otherwise use the compact guide. Never
-  infer workspace age from visible resources or the number of members.
-  Show the guide once. Back to Home preserves progress and restores focus to
-  the opener. Respect dismissal, resume and completion acknowledgement.
-- **Project.** Keep permitted Query a database and Change a database actions
-  above the composer.
-  Preserve the archived view. Active issues and Databases load and recover
-  independently. Do not duplicate the project title, ID or pending reviews.
+  Show the full guide only on request. Never infer workspace age from visible
+  resources or the number of members. Show the guide once. Back to Home
+  preserves progress and unsent composer text and restores focus to the opener.
+  Respect dismissal, resume and completion acknowledgement.
+- **Project Home (verification only).** Preserve project context, permitted
+  quick actions above the composer and the archived view. Verify that starting
+  a query preserves existing worksheets and runs no SQL. Defer changes to
+  **Query a database** to [Stage 3.5 (SQL Editor)](#sql-editor-entry).
+  Keep Active issues and Databases independent. Do not duplicate the project
+  title, ID or pending reviews.
 - **Pending approvals (separate change).** Show up to five accessible open
   issues awaiting this user, newest update first. Identify the project on
   every row, wrapping long names. Open the existing review destination.
@@ -516,8 +516,8 @@ restore, SQL Editor preference and current AI eligibility unchanged.
 
 **Acceptance checks.** Use matched product captures at 1440px and 390px with
 both sidebar states, long labels, visible focus and keyboard-only navigation.
-Verify English, Chinese, Japanese, Spanish and Vietnamese. Cover zero through
-three prompts and overflow, no AI, restricted access, no shortcuts, unavailable
+Verify English, Chinese, Japanese, Spanish and Vietnamese. Check the unchanged
+prompt dropdown and AI setup notice, restricted access, no shortcuts, unavailable
 Last visit, default and extended journeys, Skip and resume. Exercise slow,
 failed and retried loads, permission loss and workspace switches in flight.
 Test cross-project reviewers and non-reviewers, including issue and plan links.
@@ -530,6 +530,9 @@ Test cross-project reviewers and non-reviewers, including issue and plan links.
   accessible new-tab description and project and database targets. Do not change
   navigation within the editor or replace its header with the dashboard bar.
 
+**Stage 3.5: Query a database.** Review and implement the worksheet and
+picker behavior with SQL Editor, independently of the Home changes.
+
 - Project Home's **Query a database** command MUST create and select a fresh,
   disconnected local worksheet before opening the project-scoped database
   drawer. Selecting a database connects that same worksheet without executing
@@ -537,14 +540,6 @@ Test cross-project reviewers and non-reviewers, including issue and plan links.
 - Starting another query MUST preserve parked worksheets and their SQL,
   connections, and batch targets. Blank worksheets MUST NOT create remote
   saved queries until normal autosave has SQL content to save.
-- Verify from **Project Home**, not just the editor welcome screen. A generic
-  project URL or a popup assertion alone is insufficient. With a populated
-  worksheet parked, check the new tab's active worksheet and project picker,
-  then select a database. Repeat and dismiss with Escape. Assert distinct
-  worksheet identities, restored focus, intact prior targets, no SQL execution
-  and no blank remote save. Reload must not repeat the handoff. Reject stale
-  scope or permission changes; Retry for a failed picker read must reuse the
-  worksheet. The header SQL Editor link retains normal session restoration.
 
 ## Tabs
 

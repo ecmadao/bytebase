@@ -63,7 +63,7 @@ and its finish line, so a person or an agent can pick one up without reading the
 | **F2** | [Plan review](#f2-plan-review) | D, E | `routes/project/plan-detail/` |
 | **F3** | [Deploy](#f3-deploy) | F2 | `plan-detail/components/deploy/` |
 | **F4** | [Releases](#f4-releases) | F1; F3 for the detail page | `ProjectReleaseDashboardPage.tsx`, `plan-detail/components/release/` |
-| **F5** | [Home](#f5-home) | D, E | `LandingPage.tsx`, `ProjectHomePage.tsx`, `LandingAgentComposer.tsx`, `workspace-setup-guide/` |
+| **F5** | [Home](#f5-home) | D, E | `LandingPage.tsx`, `ProjectHomePage.tsx`, `workspace-setup-guide/`, `SQLEditorRouteShell.tsx` |
 | **F6** | [SQL Editor](#f6-sql-editor) | D | `modules/sql-editor/components/` |
 | **F7** | [Add instance](#f7-add-instance) | D, E | `components/instance/` |
 | **F8** | [Audit logs](#f8-audit-logs) | F1 | `AuditLogTable.tsx` |
@@ -994,34 +994,29 @@ AI is off.
 
 ### F5. Home
 
-**Stage 3.1 proposal.** Review the three decisions below before implementation.
+**Stage 3.1 proposal.** Review resumable setup and pending approvals before implementation.
 The mockups show proposed states at 1440px and 390px, using synthetic data.
 Keep the fluid layout, header, scope picker, sidebar and landing preferences.
-This changes what people see on Home, not which page opens.
 
-#### 1. Keep personal shortcuts on Workspace Home
+**[Project Home](../../frontend/src/routes/project/ProjectHomePage.tsx) stays unchanged.**
+Verify project context, permissions and quick actions. Starting a query must
+preserve existing worksheets and run no SQL. Defer changes to **Query a database**
+to [Stage 3.5 (SQL Editor)](#f6-sql-editor).
 
-[Workspace Home](../../frontend/src/routes/workspace/LandingPage.tsx) currently hides
-all but one prompt in a menu. Without AI, a configuration alert can push daily work down.
-Use this reading order, omitting absent sections:
+**Keep AI visible.** On [Workspace Home](../../frontend/src/routes/workspace/LandingPage.tsx)
+and Project Home, keep the existing prompt and dropdown inside the
+[composer](../../frontend/src/modules/agent/components/LandingAgentComposer.tsx).
+When AI is disabled, keep the full **Set up AI Assistant** notice and
+**Configure AI** action at the top of Workspace Home for eligible self-hosted
+administrators. Keep the existing settings destination and AI eligibility
+([decision 2](#9-decisions-still-open)).
 
-1. **Composer**, when eligible. Show up to three [eligible suggestions](../../frontend/src/modules/agent/logic/landingStarters.ts)
-   below the input, in ranked order. Put the rest in a menu. Keep Send and `@` mentions
-   in the input. Do not add a scope picker or a second title.
-2. **Needs you** when there are pending approvals (separate delivery below).
-3. **Your quick links**, with **Last visit** and **Customize**. Keep the saved order.
-   A recent project cannot replace a shortcut to Databases or SQL Review. Do not
-   replace these preferences with a generated "Jump back in" list.
-4. **Getting started** when a journey can be resumed (below).
-5. **Configure AI** as a quiet link to the existing settings section, only for a
-   user with settings permission on a self-hosted workspace with AI disabled. Keep the current
-   composer gates, including `isSaaSOrDev` ([decision 2](#9-decisions-still-open)).
+On Workspace Home, show the composer or setup notice first when applicable,
+then **Needs you**, **Your quick links** and the compact **Getting started**
+guide. Omit absent sections. Preserve saved shortcuts, order, **Customize**
+and **Last visit**.
 
-![Workspace Home with two allowed prompts and saved shortcuts](product-ui-redesign/home.webp)
-
-![No AI or pending reviews: saved links come before configuration](product-ui-redesign/home-without-ai.webp)
-
-#### 2. Show setup without taking over an established workspace
+#### 1. Resume setup without taking over Home
 
 The [guide](../../frontend/src/routes/workspace/WorkspaceLandingGettingStarted.tsx)
 can be available to an administrator of an established workspace. Eligibility is
@@ -1033,7 +1028,7 @@ can also return to Home after **Skip**. Respect that choice.
 | --- | --- |
 | Guide state still loading | Keep the shell and ordinary Home usable. Reserve loading feedback for the unresolved guide. |
 | Eligible, unfinished journey with a permitted next step | Show one compact **Getting started** section on normal Home after the shortcuts. **View all steps** opens the focused guide in place. |
-| Explicit **View all steps**, or a confirmed first-run handoff | Show only the full guide inside the shell. **Back to Home** returns to the compact state without changing progress. |
+| The user chooses **View all steps** | Show only the full guide inside the shell. **Back to Home** returns to the compact state without changing progress. |
 | Missing permissions, failed checks, no available action or dismissed guide | Keep normal Home. Do not offer a blocked action or treat a failed lookup as an empty workspace. |
 | Journey complete | Return to normal Home with the existing completion acknowledgement, then hide the guide once acknowledged. |
 
@@ -1053,43 +1048,9 @@ next action and informational future steps. Keep the active action with its step
 on phones. Do not repeat the checklist in a floating guide. Preserve unsent composer text
 when entering and leaving setup.
 
-#### 3. Open a fresh worksheet from Project Home
+#### 2. Surface pending approvals on Workspace Home
 
-[Project Home](../../frontend/src/routes/project/ProjectHomePage.tsx) keeps its
-permission-gated actions, archived state, Active issues and Databases. Reuse the
-[Home composer](../../frontend/src/modules/agent/components/LandingAgentComposer.tsx)
-and prompt layout, not a second approvals list.
-
-![Project actions and eligible prompts above active issues and databases](product-ui-redesign/home-project.webp)
-
-Today **Query a database** opens the same project URL as **SQL Editor**. A new
-browser tab alone does not guarantee an empty worksheet.
-
-1. Only **Query a database** carries a one-time new-query request to the new tab.
-   Validate the signed-in workspace, project and permissions before acting.
-   Keep ordinary editor links, saved queries and deep links unchanged.
-2. After restoring the project session, consume the request once. Select one
-   fresh disconnected local worksheet and open the existing project database
-   drawer. Reload, Back and remount must not replay the request.
-3. Choosing a permitted database connects **that worksheet**. Dismissing the
-   drawer leaves it disconnected and returns focus to the editor. Neither runs
-   SQL nor creates a remote saved query. Repeat the command for a new worksheet;
-   preserve previous SQL, connections and batch targets.
-4. On a project or account mismatch, expired access or failed restore, stop.
-   Do not fall back to another project or attach a database to an existing tab.
-   For a failed database read, Retry only reloads choices.
-
-![Query a database opens the existing picker for a new worksheet; other tabs stay intact](product-ui-redesign/home-query.webp)
-
-![After closing the picker, Untitled stays empty and disconnected beside Order totals](product-ui-redesign/home-query-dismiss.webp)
-
-#### Delivery and review
-
-**First: Home and onboarding.** Ship both Home layouts and the narrow query
-handoff together. Do not change SQL Editor prompts, active Agent conversations,
-authentication redirects or the editor layout. Automatic setup remains gated as above.
-
-**Separately: Needs you.** Reuse the [My Issues filters](../../frontend/src/routes/workspace/MyIssuesPage.tsx)
+**Needs you** uses the [My Issues filters](../../frontend/src/routes/workspace/MyIssuesPage.tsx)
 for open issues awaiting the current user's approval. Use one bounded cross-project
 read, newest update first, and existing project metadata. Show up to five rows
 with a project name or authorized ID, reason and review link. Keep **My Issues**
@@ -1097,14 +1058,29 @@ as the full view; do not infer a total from a partial page. Rows open the existi
 issue or plan destination, never approve. Defer failed deploys and ready plans
 until their permissions and actionability can be checked reliably.
 
-![Pending approvals identify the project and link to review, above Quick links](product-ui-redesign/home-approvals.webp)
+Omit the section when the request succeeds with no reviews. If the first read
+fails, offer Retry without blocking the page. On a transient refresh failure,
+keep authorized rows with a stale notice. Clear them on access or scope changes.
+Do not duplicate this section beside Active issues on Project Home.
 
-Record approval for the shortcut, setup and query decisions before coding. Link
-the review from each implementation PR. Apply the [Home acceptance checks](../agents/frontend-ux.md#home-and-onboarding)
-and [SQL Editor entry contract](../agents/frontend-ux.md#sql-editor-entry).
+![Needs you below the unchanged Agent composer, with each project identified](product-ui-redesign/home.webp)
+
+![Needs you below the existing Set up AI Assistant notice and Configure AI action](product-ui-redesign/home-without-ai.webp)
+
+#### Delivery and review
+
+- **PR 1:** Resumable setup on Workspace Home.
+- **PR 2:** Read-only pending approvals on Workspace Home.
+
+Record approval for setup and pending approvals before coding. Link the review
+from each implementation PR. Apply the [Home acceptance checks](../agents/frontend-ux.md#home-and-onboarding).
 Mockups are not evidence of working behavior.
 
 ### F6. SQL Editor
+
+**Stage 3.5: Query a database.** Review the fresh worksheet and project
+database picker together with SQL Editor session restoration. Follow the
+[SQL Editor entry contract](../agents/frontend-ux.md#sql-editor-entry).
 
 ![SQL Editor](product-ui-redesign/sql-editor.webp)
 
